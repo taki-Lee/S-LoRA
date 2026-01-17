@@ -28,6 +28,13 @@ def _draw_lines(title, line_names, x_values, y_values, save_dir, **kwargs):
         if 'ILP_predictor.log' in name:
             color = 'cornflowerblue'
             line_style = '-'
+
+        if 'ILP_predictor_random_recovery.log' in name:
+            color = 'red'
+            line_style = '-'
+        if "ILP_predictor_recovery.log" in name:
+            color = 'orange'
+            line_style = '-'
         marker = 'o'
         plt.plot(x_values, y, label=name, linestyle=line_style, marker=marker, color=color)
         plt.xticks(x_values)
@@ -39,7 +46,7 @@ def _draw_lines(title, line_names, x_values, y_values, save_dir, **kwargs):
 
 def draw_req_rate():
     x_values = [4, 8, 12, 16, 20, 22, 24]
-    json_path = "/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/draw_req_rate/results_collect_run_exp.json"
+    json_path = "/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/test/results_collect_run_exp.json"
     with open(json_path, 'r') as f:
         datas = json.load(f)
 
@@ -76,7 +83,19 @@ def draw_num_adapters():
         save_path = os.path.join(os.path.dirname(json_path), "./figures/" + name + ".png")
         _draw_lines(name, line_names, x_values, y_values, save_path)
 
+def draw_recovery():
+    x_values = [4, 8, 12, 16, 20, 22, 24]
+    json_path = "/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/recovery_alpaca/results_collect_run_exp.json"
+    with open(json_path, 'r') as f:
+        datas = json.load(f)
 
-draw_req_rate()
-draw_max_token()
-draw_num_adapters()
+    for name, d in datas.items():
+        line_names = d.keys()
+        y_values = d.values()
+        save_path = os.path.join(os.path.dirname(json_path), "./figures/" + name + ".png")
+        _draw_lines(name, line_names, x_values, y_values, save_path, xlim=(3,25))
+
+# draw_req_rate()
+# draw_max_token()
+# draw_num_adapters()
+draw_recovery()

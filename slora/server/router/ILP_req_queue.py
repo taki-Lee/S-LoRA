@@ -63,7 +63,7 @@ class ILPReqQueue:
         else:
             return False
 
-    # @calculate_time(show=True, min_cost_ms=0.01)
+    @calculate_time(show=True, min_cost_ms=0.1)
     def generate_new_batch(self, current_batch:Batch, lora_ranks: dict[str, int]):
         if current_batch is not None and len(current_batch.reqs) >= self.running_max_req_size:
             return None

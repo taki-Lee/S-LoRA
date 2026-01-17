@@ -269,10 +269,10 @@ class LoraUnorderedBatchInfer:
     # @calculate_time(show=True, min_cost_ms=0)
     @nvtx_decorator("PEFT _batch_lora_get_qkv", 'skyblue')
     def _batch_lora_get_qkv(self, layer_id, input_embs, cache_k, cache_v, infer_state, no_lora_compute=False, no_lora_copy=False)->torch.Tensor:
-        if use_stream():
-            loop = asyncio.get_event_loop()
-            q = self._stream_batch_lora_get_qkv(layer_id, input_embs, cache_k, cache_v, infer_state, no_lora_compute, no_lora_copy)
-            return q
+        # if use_stream():
+        #     loop = asyncio.get_event_loop()
+        #     q = self._stream_batch_lora_get_qkv(layer_id, input_embs, cache_k, cache_v, infer_state, no_lora_compute, no_lora_copy)
+        #     return q
         base_model = self.base_model
         base_layer_weight = base_model.trans_layers_weight[layer_id]
         base_layer_infer = base_model.layers_infer[layer_id]

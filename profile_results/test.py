@@ -2,6 +2,10 @@ import numpy as np
 import json
 import os
 from pprint import pprint
+import jsonlines
+from profile_ilp import analyze_server
+import pandas as pd
+from pandas import DataFrame
 
 def test_idx_count():
     with open('/workspace/S-LoRA/benchmarks/logs/real_server_tp_1_cluster_None_info.log', 'r') as f:
@@ -106,7 +110,7 @@ def collect_run_exp(direction):
         
         for line in lines:
             if line.startswith(info_str):
-                if info_str == 'Average satisfaction:':
+                if info_str == 'Average satisfaction:' or info_str == 'Average attainment:':
                     tmp = float(line.split(' ')[-1])
                 else:
                     tmp = float(line.split(' ')[-2])
@@ -118,7 +122,7 @@ def collect_run_exp(direction):
     file_names = [f_name for f_name in os.listdir(direction) if f_name.startswith("real_run_")]
     file_paths = [os.path.join(direction, f_name) for f_name in file_names]
     print(file_paths)
-    collect_var = ['Total time:', 'Throughput:', 'Average latency:', 'Average satisfaction:']
+    collect_var = ['Total time:', 'Throughput:', 'Average latency:', 'Average satisfaction:', 'Average attainment:']
     results = {}
 
     for var in collect_var:
@@ -130,10 +134,42 @@ def collect_run_exp(direction):
     with open(os.path.join(direction, 'results_collect_run_exp.json'), 'w') as f:
         json.dump(results, f)
 
-# test_idx_count()
-# test_ILP_time()
-# test_profile_predictor_accuracy()
-# test_dataset_len()
-# collect_run_exp("../benchmarks/logs/ILP_effectiveness")
-collect_run_exp("../benchmarks/logs/test")
-# collect_overhead("../benchmarks/logs/test/real_server_ILP_predictor.log")
+    writer1 = pd.ExcelWriter(os.path.join(direction, f'results_collect_run_exp.xlsx'))
+    for var, result in results.items():
+        print(var)
+        print(result)
+        df = DataFrame(
+            result
+        )
+        df.to_excel(writer1, sheet_name=var[:-1], index=False)
+    writer1.close()
+
+def test_output_tokens():
+    jsonl_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/mispredict_outputs.jsonl'
+    with jsonlines.open(jsonl_dir, mode='r') as reader:
+        pass
+    pass
+
+
+def analyse_memory_use():
+    server_dir = "/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/motivation"
+    server_paths = [os.path.join(server_dir, f_name) for f_name in os.listdir(server_dir) if f_name.startswith("real_server_")]
+    print(server_dir)
+    for path in server_paths:
+        print(path)
+        analyze_server(path)
+
+if __name__ == "__main__":
+    # test_idx_count()
+    # test_ILP_time()
+    # test_profile_predictor_accuracy()
+    # test_dataset_len()
+    # collect_run_exp("../benchmarks/logs/req_rate")
+    # collect_run_exp("../benchmarks/logs/recovery_alpaca")
+    # collect_run_exp("/workspace/S-LoRA/benchmarks/logs/req_rate/alpaca-7b")
+    collect_run_exp("/workspace/S-LoRA/benchmarks/logs/max_output_token/alpaca-7b")
+    
+    # collect_overhead("/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/overhead/real_server_MeSS_recovery_alpaca.log")
+    # collect_overhead("/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/overhead/real_server_MeSS_recovery_lmsys-chat-1m.log")
+    
+    # analyse_memory_use()

@@ -16,7 +16,7 @@ class ILPScheduler:
         self.max_total_tokens = max_total_tokens
         self.is_truncate = is_truncate
         self.is_priority = is_priority
-        self.TRUNCATE_POS = 50
+        self.TRUNCATE_POS = 64
         self.MAX_TIME = self.TRUNCATE_POS * 1.2
 
     def SCIP_solve(self):

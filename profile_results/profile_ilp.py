@@ -5,6 +5,8 @@ from matplotlib.ticker import FuncFormatter
 from scipy import stats
 import numpy as np
 import os
+import pandas as pd
+from pandas import DataFrame
 
 def to_percent(temp, position):
     return '%.2f'%(temp*100) + '%'
@@ -100,6 +102,11 @@ def analyze_server(log_path):
     token_rate = []
     batch_size = []
     can_use_mem = []
+
+    adapter_size = []
+    internal_frag = []
+    reserved_mem = []
+
     for line in lines:
         if line.startswith('counter_count:'):
             tmp = line.split(' ')
@@ -108,6 +115,10 @@ def analyze_server(log_path):
                 token_rate.append(float(tmp[6]))
                 batch_size.append(int(tmp[4]))
                 can_use_mem.append(int(tmp[-1]))
+
+                adapter_size.append(int(tmp[18]))
+                internal_frag.append(int(tmp[20]))
+                reserved_mem.append(int(tmp[22]))
             except:
                 continue
     token_rate.sort()
@@ -117,9 +128,43 @@ def analyze_server(log_path):
     print("avg token_rate: ", np.average(token_rate))
     print("max batch_size: ", np.max(batch_size))
     print("avg batch_size: ", np.average(batch_size))
+    print("max adapter_size: ", np.max(adapter_size))
+    print("avg adapter_size: ", np.average(adapter_size))
+    # print("max internal_frag: ", np.max(internal_frag))
+    # print("avg internal_frag: ", np.average(internal_frag))
+    # print("max reserved_mem: ", np.max(reserved_mem))
+    # print("avg reserved_mem: ", np.average(reserved_mem))
+    print("max can_use_mem: ", np.max(can_use_mem))
+    print("avg can_use_mem: ", np.average(can_use_mem))
     print("min can_use_mem: ", np.min(can_use_mem))
     print("=======================")
     return batch_size, token_rate
+
+def save_excel(save_dir, batch_sizes, token_used_ratios, names):
+    print(names)
+    writer1 = pd.ExcelWriter(os.path.join(save_dir, f'batch_size.xlsx'))
+    for i, name in enumerate(names):
+        df = DataFrame(
+            {
+                name:batch_sizes[i],
+            }
+        )
+        df.to_excel(writer1, 
+                    sheet_name=name, index=False)
+    # writer1._save()
+    writer1.close()
+
+    writer2 = pd.ExcelWriter(os.path.join(save_dir, 'token_used_ratio.xlsx'))
+    for i, name in enumerate(names):
+        df = DataFrame(
+            {
+                name:token_used_ratios[i],
+            }
+        )
+        df.to_excel(writer2, 
+                    sheet_name=name, index=False)
+    # writer2._save()
+    writer2.close()
 
 def main(save_dir):
     
@@ -166,6 +211,7 @@ def main(save_dir):
     draw_CDFs(batch_sizes, os.path.join(save_dir, 'CDF_batch_size.png'), 'batch_size', names)
     draw_CDFs(token_used_ratios, os.path.join(save_dir, 'CDF_token_used_ratio.png'), 'Utilization of KV Cache', names)
 
+    save_excel(save_dir, batch_sizes, token_used_ratios, names)
 
 # save_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/ILP_effectiveness'
 # main(save_dir)
@@ -177,6 +223,12 @@ def main(save_dir):
 # main(save_dir)
 
 
-save_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/test'
-main(save_dir)
+if __name__ == "__main__":
+    # save_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/req_rate'
+    save_dir = '/home/hadoop-hdp/codes/S-LoRA-recovery/benchmarks/logs/ILP_effectiveness'
+    save_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/precision_recovery/lmsys-chat-7b'
+    save_dir = '/home/hadoop-hdp/codes/S-LoRA/benchmarks/logs/req_rate/alpaca-13b'
+    main(save_dir)
+
+
 

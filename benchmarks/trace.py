@@ -7,7 +7,7 @@ from typing import List, Tuple, Any
 from tqdm import tqdm
 import random
 from transformers import AutoTokenizer
-from slora.server.router.predictor import PER_BUCKET_LENGTH
+# from slora.server.router.predictor import PER_BUCKET_LENGTH
 
 class Request:
     def __init__(self, req_id, model_dir, adapter_dir, prompt, prompt_len, output_len, req_time, max_new_token=1000):
@@ -78,7 +78,117 @@ def generate_requests(num_adapters, alpha, req_rate, cv, duration,
                                 tic))
     return requests
 
-def get_real_requests(trace_file, req_rate, duration, base_model, adapter_dirs, input_range, output_range, seed=42, max_new_token=256):
+def preprocess_lmsys_dataset(dataset, tokenizer, total_req):
+    def extract_first_round_prompt(example):
+        conversation = example['conversation']
+        user_content = ''
+        for i, sentence in enumerate(conversation):
+            if sentence['role'] == 'user':
+                if i > 0:
+                    user_content += '\n'
+                user_content += sentence['content']
+            else:
+                break
+        assistant_content = ''
+        for j in range(i, len(conversation)):
+            sentence = conversation[j]
+            if sentence['role'] == 'assistant':
+                if j > i:
+                    assistant_content += '\n'
+                assistant_content += conversation[j]['content']
+            else:
+                break
+        example['prompt'] = user_content
+        example['output'] = assistant_content
+        example['input_len'] = len(tokenizer(user_content, truncation=False)['input_ids'])
+        example['output_len'] = len(tokenizer(assistant_content, truncation=False)['input_ids'])
+        encoded_response = tokenizer(assistant_content, truncation=False)
+        example['num_tokens'] = len(encoded_response['input_ids'])
+
+        return example
+    
+    dataset = dataset.shuffle(seed=42).select(range(total_req * 2))
+
+    dataset = dataset.remove_columns(['openai_moderation', 'redacted', 'language', 'conversation_id', 'turn'])
+
+    new_sentence_column = [''] * len(dataset)
+    dataset = dataset.add_column('prompt', new_sentence_column)
+    new_label_column = [0] * len(dataset)
+    dataset = dataset.add_column('labels', new_label_column)
+
+    # Extract the user prompt(s) and the corresponding response length
+    dataset = dataset.map(extract_first_round_prompt, remove_columns=['conversation'])
+    dataset = dataset.filter(lambda example: example["num_tokens"] > 1 and example["num_tokens"] < 512)
+    print('Num samples after filtering: ', len(dataset))
+
+    dataset = dataset.shuffle(seed=42).select(range(total_req))
+
+    # Tokenize the user prompt
+    # dataset = dataset.map(tokenize_function, batched=True, remove_columns=['prompt'])
+    # dataset = dataset.map(tokenize_function, batched=False, remove_columns=['prompt'])
+    return dataset
+
+def generate_requests_from_lmsys(num_adapters, alpha, req_rate, cv, duration, base_model, lmsys_model_to_adapter_dir_mapping, 
+                                input_range, output_range,
+                                adapter_dirs, # (base_dir, adapter_dir)
+                                seed=42,
+                                use_sharedgpt=False):
+    
+    tot_req = int(req_rate * duration)
+    lmsys_dataset_path = "/workspace/distill-bert/dataset/lmsys-chat-1m/data"
+    # tokenizer = AutoTokenizer.from_pretrained(base_model)
+    tokenizer = AutoTokenizer.from_pretrained('/workspace/distill-bert/models/Llama-3.2-1B')
+    
+    from datasets import load_dataset, Dataset
+    dataset = load_dataset(lmsys_dataset_path, split='train')
+    # dataset = dataset.select(range(tot_req))
+    dataset = dataset.select(range(100000))
+    # dataset = dataset.filter(lambda example: example["model"] in lmsys_model_to_adapter_dir_mapping) # 去除gpt-3.5-turbo
+    dataset = dataset.filter(lambda example:  example["model"] in lmsys_model_to_adapter_dir_mapping and lmsys_model_to_adapter_dir_mapping[example["model"]] != [])
+    dataset = preprocess_lmsys_dataset(dataset, tokenizer, tot_req)
+
+    assert len(dataset) == tot_req, "Dataset size mismatch. req_rate * duration != total_req"
+    # print(len(dataset))
+    # exit()
+    if not use_sharedgpt:
+        tic = 0
+        shape = 1 / (cv * cv)
+        scale = cv * cv / req_rate
+        # intervals = np.random.exponential(1.0 / req_rate, tot_req)
+        intervals = np.random.gamma(shape, scale, tot_req)
+        adapter_idx = {
+            model_name:0 for model_name, adapter_dirs in lmsys_model_to_adapter_dir_mapping.items()
+        }
+    else:
+        raise NotImplementedError
+    
+    requests = []
+    for i in range(tot_req):
+        tic += intervals[i]
+        model_name = dataset[i]['model']
+        adapter_dir  = lmsys_model_to_adapter_dir_mapping[model_name][adapter_idx[model_name]]
+        adapter_idx[model_name] = (adapter_idx[model_name] + 1) % len(lmsys_model_to_adapter_dir_mapping[model_name])
+
+        new_req = Request(
+            i,
+            adapter_dir[0], adapter_dir[1],
+            dataset[i]['prompt'], int(dataset[i]['input_len']), int(dataset[i]['output_len']),
+            tic,
+        )
+        requests.append(new_req)
+
+    # for i in range(tot_req):
+    #     requests.append(
+    #         Request(i, adapter_dirs[ind[i]][0], adapter_dirs[ind[i]][1],
+    #                             dummy_prompt(input_lens[i]), int(input_lens[i]), int(output_lens[i]),
+    #                             tic)
+    #     )
+
+    return requests
+
+
+def get_real_requests(trace_file, req_rate, duration, base_model, adapter_dirs, input_range, output_range, seed=42, 
+                      max_new_token=256, per_bucket_length=100):
     np.random.seed(seed)
     tokenizer = AutoTokenizer.from_pretrained(base_model)
     if False:
@@ -87,7 +197,7 @@ def get_real_requests(trace_file, req_rate, duration, base_model, adapter_dirs, 
         conversations = sort_and_rescale_by_req_time(conversations, duration)
         reqs = parse_into_req(base_model, conversations, model_mapping, tokenizer, max_new_token)
     else:
-        conversations = my_downsample(trace_file, req_rate, duration, tokenizer, input_range, output_range)
+        conversations = my_downsample(trace_file, req_rate, duration, tokenizer, input_range, output_range, per_bucket_length)
         model_mapping = {i:adapter for i, adapter in enumerate(adapter_dirs)}
         my_generate_random_model(conversations, adapter_dirs)
         conversations = sort_and_rescale_by_req_time(conversations, duration)
@@ -115,7 +225,7 @@ def downsample(json_file, req_rate, duration, tokenizer, input_range, output_ran
     return downsampled_conversations
 
 # functions below are used to generate real requests
-def my_downsample(json_file, req_rate, duration, tokenizer, input_range, output_range):
+def my_downsample(json_file, req_rate, duration, tokenizer, input_range, output_range, per_bucket_length):
     def filter(conversations, token_range):
         new_convs = []
         buckets = [0]*10
@@ -123,7 +233,7 @@ def my_downsample(json_file, req_rate, duration, tokenizer, input_range, output_
             # print(conv["conversation"][1]["content"])
             prompt_len = len(tokenizer(str(conv["conversation"][0]["content"])).input_ids)
             output_len = len(tokenizer(str(conv["conversation"][1]["content"])).input_ids)
-            buckets[output_len//PER_BUCKET_LENGTH] += 1
+            buckets[output_len//per_bucket_length] += 1
             if prompt_len+output_len>token_range[0] and prompt_len+output_len<token_range[1]:
                 new_convs.append(conv)
         print("filtered all_conversation num: ", len(new_convs))
@@ -137,6 +247,8 @@ def my_downsample(json_file, req_rate, duration, tokenizer, input_range, output_
     more_ratio = 2
     need_num = int(req_rate * duration)
     # sample a bit more than needed
+    print("all_conversations num: ", len(all_conversations))
+    assert len(all_conversations)>=need_num*more_ratio
     selected_indicies = np.random.choice(len(all_conversations), more_ratio * need_num, replace=False)
     downsampled_conversations = [all_conversations[idx] for idx in selected_indicies]
     for idx, conv in enumerate(downsampled_conversations):
@@ -198,6 +310,8 @@ def my_generate_random_model(conversations, adapter_dirs):
     for conv in conversations:
         model = conv["model"]
         adapter_dir = random.choice(adapter_dirs)
+        # print(model)
+        # print(adapter_dir)
         while (not adapter_dir.startswith(model)) :
             adapter_dir = random.choice(adapter_dirs)
         conv["model"] = adapter_dir

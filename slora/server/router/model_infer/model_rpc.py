@@ -390,6 +390,14 @@ class ModelRpcServer(rpyc.Service):
         engine = LoraPEFTBatchInfer(self.model, infer_adapter=self.infer_adapter)
         engine.merge_adapter()
 
+    def get_all_adapter_size(self, adapter_dirs):
+        total_size = 0
+        for adapter_dir in adapter_dirs:
+            adapter = self.adapters[self.adapter_id[adapter_dir]]
+            total_size += adapter.r * 4
+        
+        return total_size
+
 
 class ModelRpcClient:
     def __init__(self, model_rpc, world_size, rpc_server_process=None):

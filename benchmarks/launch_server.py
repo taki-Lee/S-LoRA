@@ -3,7 +3,7 @@ import os
 import psutil
 import sys
 
-from exp_suite import BASE_MODEL, LORA_DIR
+from exp_suite import BASE_MODEL, LORA_DIR, PREDICTOR_DICT
 
 
 if __name__ == "__main__":
@@ -26,6 +26,7 @@ if __name__ == "__main__":
     parser.add_argument("--vllm-mem-ratio", type=float, default=0.95)
     parser.add_argument("--tp", type=int, default=1) # 使用几张卡
     parser.add_argument("--scheduler", type=str, default='slora')
+    parser.add_argument("--dataset", type=str, default='alpaca')
     args = parser.parse_args()
 
     base_model = BASE_MODEL[args.model_setting]
@@ -61,6 +62,12 @@ if __name__ == "__main__":
         # cmd += " --scheduler pets"
         # cmd += " --profile"
         cmd += f" --scheduler {args.scheduler}"
+        # predictor information
+        cmd += f" --dataset {args.dataset} \
+                  --predictor_path {PREDICTOR_DICT[args.dataset]['path']} \
+                  --bucket_max_output_length {PREDICTOR_DICT[args.dataset]['bucket_max_output_length']} \
+                  --bucket_num {PREDICTOR_DICT[args.dataset]['bucket_num']} \
+                "
         if args.enable_abort:
             cmd += " --enable-abort"
         if args.batch_num_adapters:

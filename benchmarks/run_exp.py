@@ -15,11 +15,12 @@ import sys
 import time
 from tqdm import tqdm
 from typing import List, Tuple
+import pickle
 
 import aiohttp
 
-from exp_suite import BenchmarkConfig, get_all_suites, to_dict, BASE_MODEL, LORA_DIR
-from trace import generate_requests, get_real_requests, Request
+from exp_suite import BenchmarkConfig, get_all_suites, to_dict, BASE_MODEL, LORA_DIR, PREDICTOR_DICT, TRACE_FILE_PATH
+from trace import generate_requests, get_real_requests, Request, generate_requests_from_lmsys
 sys.path.append("../bench_lora")
 from slora.utils.metric import reward, attainment_func
 
@@ -275,6 +276,61 @@ def run_exp(model_setting, backend, server, config, output, mode, seed=42, debug
         avg_output_len = np.mean([req.output_len for req in requests])
         avg_len = np.mean([req.prompt_len + req.output_len for req in requests])
         print("avg_len:", avg_len, "avg_prompt_len:", avg_prompt_len, "avg_output_len:", avg_output_len)
+    elif mode == "lmsys":
+        base_model = BASE_MODEL[model_setting]
+        adapter_dirs = LORA_DIR[model_setting]
+        print("config ", config) # 从exp_suite.py中获取
+        adapter_dirs = get_adapter_dirs(num_adapters, adapter_dirs)
+        adapter_dirs = [(base_model, adapter_dirs[i]) for i in range(num_adapters)]
+        print("adapter_dirs", adapter_dirs)
+
+        lmsys_model_names = ['vicuna-13b', 'wizardlm-13b', 'palm-2', 'llama-2-13b-chat', 'koala-13b',
+                   'claude-instant-1', 'oasst-pythia-12b', 'alpaca-13b', 'mpt-7b-chat',
+                    'vicuna-7b', 'dolly-v2-12b', 'mpt-30b-chat', 'fastchat-t5-3b', 'chatglm-6b',
+                    'claude-1', 'gpt-4', 'vicuna-33b', 'guanaco-33b', 'RWKV-4-Raven-14B',
+                    'stablelm-tuned-alpha-7b', 'llama-13b', 
+                    # 'gpt-3.5-turbo', 
+                    'llama-2-7b-chat',
+                    'claude-2', 'gpt4all-13b-snoozy'
+                    ]
+
+        lmsys_model_to_adapter_dir_mapping = {
+            model_name:[] for model_name in lmsys_model_names
+        }
+        adapter_dir_to_lmsys_model_mapping = {}
+        for i, adapter_dir in enumerate(adapter_dirs):
+            lmsys_model_to_adapter_dir_mapping[lmsys_model_names[i%len(lmsys_model_names)]].append(adapter_dir)
+            adapter_dir_to_lmsys_model_mapping[adapter_dir[1]] = lmsys_model_names[i%len(lmsys_model_names)]
+
+        ## save to json file
+        with open(f"./real_trace/lora_mapping/lmsys_trace_{model_setting}_{suite}.pkl", "wb") as f:
+            mapping_dict = {
+                "lmsys_model_names": lmsys_model_names,
+                "lmsys_model_to_adapter_dir_mapping": lmsys_model_to_adapter_dir_mapping,
+                "adapter_dir_to_lmsys_model_mapping": adapter_dir_to_lmsys_model_mapping
+            }
+            # print("mapping_dict", mapping_dict)
+            # json.dump(mapping_dict, f)
+            pickle.dump(mapping_dict, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+        if num_adapters == 0:
+            adapter_dirs = [(base_model, None)]
+            num_adapters = 1
+
+        save_path = f'./real_trace/generated_requests/lmsys_trace_{model_setting}_{suite}.json'
+        print(f"loading dataset from {save_path}")
+        is_generate = not os.path.exists(save_path)
+        is_generate = True
+        if is_generate:
+            requests = generate_requests_from_lmsys(num_adapters, alpha, req_rate, cv, duration, base_model, lmsys_model_to_adapter_dir_mapping,
+                                    input_range, output_range, adapter_dirs,
+                                    seed=seed)
+            save_requests(requests, save_path)
+        else:
+            requests = load_requests(save_path)
+        
+
+        
     else:
         # first generate your data using real_trace/clean_chat_data.py
         base_model = BASE_MODEL[model_setting]
@@ -283,7 +339,13 @@ def run_exp(model_setting, backend, server, config, output, mode, seed=42, debug
         adapter_dirs = get_adapter_dirs(num_adapters, adapter_dirs) # add adapter clones
         # adapter_dirs = [(base_model, adapter_dirs[i]) for i in range(num_adapters)]
         # trace_file_path = "../../../real_trace/clean_chat_conv_20231019.json"
-        trace_file_path = "/home/hadoop-hdp/codes/S-LoRA/benchmarks/real_trace/my_traces_llama_2_13b.json"
+        # trace_file_path = "./real_trace/alpaca_llama_2_13b.json" # alpaca
+        trace_file_path = TRACE_FILE_PATH[args.dataset]
+        print("trace_file_path:", trace_file_path)
+        bucket_max_output_length = PREDICTOR_DICT[args.dataset]['bucket_max_output_length']
+        bucket_num = PREDICTOR_DICT[args.dataset]['bucket_num']
+        per_bucket_length = bucket_max_output_length // bucket_num
+        print("per_bucket_length = ", per_bucket_length)
         print(adapter_dirs)
         # print(requests)
         save_path = f'./rand_datas/real-requests-{suite}.json'
@@ -294,7 +356,7 @@ def run_exp(model_setting, backend, server, config, output, mode, seed=42, debug
                                                    req_rate=req_rate, duration=duration,
                                                    base_model=base_model, adapter_dirs=adapter_dirs,
                                                    input_range=input_range, output_range=output_range,
-                                                   seed=seed, max_new_token=max_new_token)
+                                                   seed=seed, max_new_token=max_new_token, per_bucket_length=per_bucket_length)
             print(adapter_dirs)
             save_requests(requests, save_path)
         else:
@@ -345,13 +407,14 @@ if __name__ == "__main__":
     parser.add_argument("--no-lora-compute", action="store_true")
     parser.add_argument("--no-lora-swap", action="store_true")
     parser.add_argument("--no-lora-copy", action="store_true")
-    parser.add_argument("--mode", default="synthetic", choices=["synthetic", "real"])
+    parser.add_argument("--mode", default="synthetic", choices=["synthetic", "real", "lmsys"])
 
     parser.add_argument("--server", type=str, default="http://localhost:8000")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=str, default=None)
     parser.add_argument("--set-max-new-token", action="store_true")
     parser.add_argument("--max-new-token", type=int, default=256)
+    parser.add_argument("--dataset", type=str, default='alpaca')
     args = parser.parse_args()
 
     # args.seed = int(time.time())

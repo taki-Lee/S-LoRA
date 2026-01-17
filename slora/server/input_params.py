@@ -45,6 +45,10 @@ class InputParams:
         # no_lora_copy,
         no_kernel,
         no_mem_pool,
+        dataset,
+        predictor_path,
+        bucket_max_output_length,
+        bucket_num,
         bmm,
     ) -> None:
         self.max_req_total_len = max_req_total_len
@@ -70,6 +74,10 @@ class InputParams:
         # self.no_lora_copy = no_lora_copy
         self.no_kernel = no_kernel
         self.no_mem_pool = no_mem_pool
+        self.dataset = dataset,
+        self.predictor_path = predictor_path,
+        self.bucket_max_output_length = bucket_max_output_length,
+        self.bucket_num = bucket_num,
         self.bmm = bmm
         return
     
@@ -92,6 +100,10 @@ class InputParams:
             "\nself.no_lora_swap = "+ str(self.no_lora_swap) + \
             "\nself.no_kernel = "+ str(self.no_kernel) + \
             "\nself.no_mem_pool = "+ str(self.no_mem_pool) + \
+            "\nself.dataset = "+ str(self.dataset) + \
+            "\nself.predictor_path = "+ str(self.predictor_path) + \
+            "\nself.bucket_max_output_length = "+ str(self.bucket_max_output_length) + \
+            "\nself.bucket_num = "+ str(self.bucket_num) + \
             "\nself.bmm = "+ str(self.bmm)
-        
+
  

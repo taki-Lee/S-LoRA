@@ -3,7 +3,8 @@ import itertools
 
 BASE_MODEL = {
         "S1": "huggyllama/llama-7b",
-        "S2": "huggyllama/llama-7b",
+        # "S2": "huggyllama/llama-7b",
+        "S2": "../../LLM-models/LLaMA-2-7b/Llama-2-7b-hf",
         "S3": "huggyllama/llama-13b",
         "S4": "huggyllama/llama-13b",
         # "Real": "huggyllama/llama-7b",
@@ -14,19 +15,43 @@ BASE_MODEL = {
 
 LORA_DIR = {
         "S1": ["dummy-lora-7b-rank-8"],
-        "S2": ["dummy-lora-7b-rank-64", "dummy-lora-7b-rank-32",
-               "dummy-lora-7b-rank-16", "dummy-lora-7b-rank-8"],
+        # "S2": ["dummy-lora-7b-rank-64", "dummy-lora-7b-rank-32",
+        #        "dummy-lora-7b-rank-16", "dummy-lora-7b-rank-8"],
+        "S2": ["/workspace/LLM-models/LLaMA-2-7b/Adapters/lora_dummy/llama-2-dummy-lora-r64", 
+               "/workspace/LLM-models/LLaMA-2-7b/Adapters/lora_dummy/llama-2-dummy-lora-r32",
+               "/workspace/LLM-models/LLaMA-2-7b/Adapters/lora_dummy/llama-2-dummy-lora-r16", 
+               "/workspace/LLM-models/LLaMA-2-7b/Adapters/lora_dummy/llama-2-dummy-lora-r8"],
         "S3": ["dummy-lora-13b-rank-16"],
         "S4": ["dummy-lora-13b-rank-64",
                "dummy-lora-13b-rank-32", "dummy-lora-13b-rank-16",],
-        "Real": ["/home/hadoop-hdp/codes/LLM-models/LLaMA-2-7b/Adapters/tloen/alpaca-lora-7b", 
-                "/home/hadoop-hdp/codes/LLM-models/LLaMA-2-7b/Adapters/MBZUAI/bactrian-x-llama-7b-lora"],
-        "debug": ["/home/hadoop-hdp/codes/LLM-models/LLaMA-2-7b/Adapters/tloen/alpaca-lora-7b", 
-                "/home/hadoop-hdp/codes/LLM-models/LLaMA-2-7b/Adapters/MBZUAI/bactrian-x-llama-7b-lora"],
-        "debug-13b": ["/home/hadoop-hdp/codes/LLM-models/LLaMA-2-13b/Adapters/ausboss/llama2-13b-supercot-loras2", 
-                    "/home/hadoop-hdp/codes/LLM-models/LLaMA-2-13b/Adapters/davidkim205/komt-Llama-2-13b-hf-lora",
-                    "/home/hadoop-hdp/codes/LLM-models/LLaMA-2-13b/Adapters/xz-huggingface-0/llama2-13b-sft-lora-20231205-32",
-                ],
+        "Real": ["/workspace/LLM-models/LLaMA-2-7b/Adapters/tloen/alpaca-lora-7b", 
+                "/workspace/LLM-models/LLaMA-2-7b/Adapters/MBZUAI/bactrian-x-llama-7b-lora"],
+        "debug": ["/workspace/LLM-models/LLaMA-2-7b/Adapters/tloen/alpaca-lora-7b", 
+                "/workspace/LLM-models/LLaMA-2-7b/Adapters/MBZUAI/bactrian-x-llama-7b-lora"],
+
+}
+
+PREDICTOR_DICT = {
+    "alpaca-7b": {
+        "path": "/workspace/S-LoRA/predictors/alpaca-7b/checkpoint-21200",
+        "bucket_num": 10,
+        "bucket_max_output_length": 500,
+    },
+    # "lmsys-chat-7b": {
+    #     "path": "/workspace/S-LoRA/predictors/alpaca-7b/checkpoint-21200",
+    #     "bucket_num": 10,
+    #     "bucket_max_output_length": 500,
+    # },
+    "lmsys-chat-7b": {
+        "path": "/workspace/distill-bert/models/Llama-3.2-1B",
+        "bucket_num": 5,
+        "bucket_max_output_length": 500,
+    },
+}
+
+TRACE_FILE_PATH = {
+    "alpaca-7b": "/workspace/S-LoRA/benchmarks/real_trace/alpaca_llama_2_7b_4090.json",
+
 }
 
 BenchmarkConfig = namedtuple(
@@ -605,25 +630,27 @@ experiment_suite = {
     ),
 
     "a100-num-adapter": BenchmarkConfig(
-        num_adapters = [1, 20, 50, 100],
+        num_adapters = [1, 20, 50, 100, 150],
         alpha = [1],
         req_rate = [20],
         cv = [1],
         duration = [30],
         input_range = [[8, 512]],
         output_range = [[8, 512]],
-        max_new_token = [256],
+        max_new_token = [512],
     ),
 
     "a100-req-rate": BenchmarkConfig(
         num_adapters = [20],
         alpha = [1],
-        req_rate = [4, 8, 12, 16, 20, 22, 24],
+        req_rate = [4, 8, 12, 16, 20, 24],
+        # req_rate = [24],
         cv = [1],
         duration = [30],
         input_range = [[8, 512]],
         output_range = [[8, 512]],
         max_new_token = [256],
+        # max_new_token = [512],
     ),
 
     "a100-max-new-token": BenchmarkConfig(
@@ -648,17 +675,17 @@ experiment_suite = {
         max_new_token = [256],
     ),
 
-    "a100-discover-problem": BenchmarkConfig(
-        num_adapters = [20],
+    "a100-motivation": BenchmarkConfig(
+        num_adapters = [100],
         alpha = [1],
         req_rate = [20],
         cv = [1],
         duration = [30],
         input_range = [[8, 512]],
         output_range = [[8, 512]],
-        max_new_token = [256],
+        max_new_token = [512],
     ),
-
+    
 }
 
 

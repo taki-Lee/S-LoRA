@@ -6,6 +6,7 @@ from slora.common.configs.config import setting
 from dataclasses import dataclass
 from typing import List, Dict
 from slora.common.mem_manager import MemoryManager
+from slora.server.io_struct import Req
 from slora.utils.infer_utils import mark_start, mark_end
 from slora.utils.infer_utils import calculate_time
 
@@ -330,3 +331,30 @@ class InferBatch:
         p_seq_len = torch.tensor(p_seq_len, dtype=torch.int32, device="cuda")
         p_cumsum_seq_len = torch.cumsum(p_seq_len, dim=0, dtype=torch.int32)
         return presence_penalties, frequency_penalties, temperatures, top_ps, top_ks, p_token_ids, p_token_counts, p_cumsum_seq_len, p_max_len_in_batch
+
+    def get_indices(self, req:Req):
+        # indices = []
+        assert (req.request_id in self.requests_idx_mapping), "request must be in infer_batch"
+        idx_in_batch = self.requests_idx_mapping[req.request_id]
+        indices = self.nopad_b_loc[idx_in_batch, 
+                                   (self.nopad_max_len_in_batch - 1) - (self.nopad_b_seq_len[idx_in_batch] - 1): (self.nopad_max_len_in_batch - 1)]
+
+        return indices
+    
+    def __repr__(self):
+        return (f"batch_id={self.batch_id}, \n"
+            f"requests={self.requests}, \n"
+            f"requests_idx_mapping={self.requests_idx_mapping}, \n"
+            f"input_ids={self.input_ids}, \n"
+            f"input_lengths={self.input_lengths}, \n"
+            f"all_input_ids={self.all_input_ids}, \n"
+            f"nopad_total_token_num={self.nopad_total_token_num}, \n"
+            f"nopad_max_len_in_batch={self.nopad_max_len_in_batch}, \n"
+            f"nopad_b_loc={self.nopad_b_loc}, \n"
+            f"nopad_b_start_loc={self.nopad_b_start_loc}, \n"
+            f"nopad_b_seq_len={self.nopad_b_seq_len}, \n"
+            f"out_token_id_counts={self.out_token_id_counts}, \n"
+            f"sampling_param_list={self.sampling_param_list}, \n"
+            # f"mem_manager={self.mem_manager}, \n"
+            f"adapter_dirs={self.adapter_dirs}, \n"
+            )

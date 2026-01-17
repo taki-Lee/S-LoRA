@@ -370,6 +370,11 @@ def main():
     parser.add_argument("--no-kernel", action="store_true")
     parser.add_argument("--no-mem-pool", action="store_true")
     parser.add_argument("--bmm", action="store_true")
+    parser.add_argument("--dataset", type=str, default="alpaca")
+    parser.add_argument("--predictor_path", type=str, default="/home/hadoop-hdp/codes/S-LoRA/predictors/alpaca/checkpoint-5800")
+    parser.add_argument("--bucket_max_output_length", type=int, default=500)
+    parser.add_argument("--bucket_num", type=int, default=10)
+
     ''' end of slora arguments '''
 
     args = parser.parse_args()

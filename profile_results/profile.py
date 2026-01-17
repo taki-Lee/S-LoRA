@@ -71,7 +71,7 @@ def main():
             f.write("%d %f %d %d %f %s %d\n" 
                     % (i, arrive_times[i], prompt_len[i], output_len[i], first_token_latency[i], adapters[i]['dir'], adapters[i]['size']))
     
-    
+
 
 main()
 
